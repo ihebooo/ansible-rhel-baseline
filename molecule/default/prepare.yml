@@ -1,0 +1,18 @@
+---
+- name: Prepare
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install the SSH client for the login test
+      ansible.builtin.package:
+        name: openssh-clients
+        state: present
+
+    - name: Create a key for the test admin
+      ansible.builtin.command: ssh-keygen -q -t ed25519 -N "" -C molecule -f /root/test_key
+      args:
+        creates: /root/test_key
+
+    - name: Create an old user that the role must remove
+      ansible.builtin.user:
+        name: olduser

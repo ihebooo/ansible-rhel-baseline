@@ -30,3 +30,51 @@
         that:
           - ansible_facts.services['sshd.service'].state == 'running'
           - ansible_facts.services['sshd.service'].status == 'enabled'
+
+    - name: Read the admin group
+      ansible.builtin.getent:
+        database: group
+        key: admins
+
+    - name: Alice is in the admin group
+      ansible.builtin.assert:
+        that: "'alice' in ansible_facts.getent_group.admins[2].split(',')"
+
+    - name: Look for the removed user
+      ansible.builtin.command: getent passwd olduser
+      register: olduser
+      changed_when: false
+      failed_when: olduser.rc not in [0, 2]
+
+    - name: The old user is gone
+      ansible.builtin.assert:
+        that: olduser.rc == 2
+
+    - name: The sudoers files are valid
+      ansible.builtin.command: /usr/sbin/visudo -c
+      changed_when: false
+
+    - name: Wait until unprivileged logins are allowed (systemd removes /run/nologin after boot)
+      ansible.builtin.wait_for:
+        path: /run/nologin
+        state: absent
+        timeout: 60
+
+    - name: Alice logs in with her key and uses sudo
+      ansible.builtin.command: >-
+        ssh -i /root/test_key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+        alice@127.0.0.1 sudo -n id -u
+      register: alice_login
+      changed_when: false
+
+    - name: Sudo gave root
+      ansible.builtin.assert:
+        that: alice_login.stdout_lines[-1] == '0'
+
+    - name: A password login is refused
+      ansible.builtin.command: >-
+        ssh -o BatchMode=yes -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive
+        -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null alice@127.0.0.1 true
+      register: pw_login
+      changed_when: false
+      failed_when: pw_login.rc != 255 or 'Permission denied (publickey)' not in pw_login.stderr

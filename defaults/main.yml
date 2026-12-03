@@ -13,3 +13,12 @@ rhel_baseline_ssh_client_alive_interval: 300      # seconds; drop dead sessions 
 rhel_baseline_ssh_client_alive_count_max: 3
 rhel_baseline_ssh_x11_forwarding: false
 rhel_baseline_ssh_banner: ""                      # text shown before login; empty = no banner
+
+# ---------------------------------------------------------------- admin users and sudo
+rhel_baseline_admin_group: admins
+# - name: alice
+#   ssh_keys: ["ssh-ed25519 AAAA... alice@laptop"]   # replaces the user's authorized_keys
+#   password_hash: "$6$..."                         # optional: for sudo with a password
+#   state: present                                  # absent removes the user (home kept)
+rhel_baseline_admins: []
+rhel_baseline_sudo_nopasswd: false                  # true: admins use sudo without a password

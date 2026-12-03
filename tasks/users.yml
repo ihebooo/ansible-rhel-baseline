@@ -1,0 +1,69 @@
+---
+- name: Install sudo
+  ansible.builtin.package:
+    name: sudo
+    state: present
+
+- name: Create the admin group
+  ansible.builtin.group:
+    name: "{{ rhel_baseline_admin_group }}"
+    state: present
+
+- name: Fill in the defaults of each admin (state present, no keys)
+  ansible.builtin.set_fact:
+    rhel_baseline__admins: "{{ rhel_baseline__admins | default([]) + [{'state': 'present', 'ssh_keys': []} | combine(item)] }}"
+  loop: "{{ rhel_baseline_admins }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the admin users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: ["{{ rhel_baseline_admin_group }}"]
+    append: true
+    shell: /bin/bash
+    password: "{{ item.password_hash | default(omit) }}"
+    state: present
+  loop: "{{ rhel_baseline__admins | default([]) | selectattr('state', 'eq', 'present') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Remove the users marked absent (their home directory is kept)
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    state: absent
+    remove: false
+  loop: "{{ rhel_baseline__admins | default([]) | selectattr('state', 'eq', 'absent') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the .ssh directory of each admin
+  ansible.builtin.file:
+    path: "~{{ item.name }}/.ssh"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  loop: "{{ rhel_baseline__admins | default([]) | selectattr('state', 'eq', 'present') | selectattr('ssh_keys') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install each admin's SSH keys (the list replaces authorized_keys)
+  ansible.builtin.copy:
+    content: "{{ item.ssh_keys | join('\n') }}\n"
+    dest: "~{{ item.name }}/.ssh/authorized_keys"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0600"
+  loop: "{{ rhel_baseline__admins | default([]) | selectattr('state', 'eq', 'present') | selectattr('ssh_keys') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Let the admin group use sudo
+  ansible.builtin.template:
+    src: sudoers-admins.j2
+    dest: /etc/sudoers.d/90-baseline-admins
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

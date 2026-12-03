@@ -1,0 +1,2 @@
+# {{ ansible_managed }}
+%{{ rhel_baseline_admin_group }} ALL=(ALL) {{ 'NOPASSWD: ' if rhel_baseline_sudo_nopasswd else '' }}ALL

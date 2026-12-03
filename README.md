@@ -16,10 +16,35 @@ into a hardened, ready-to-use baseline: the settings I apply to every new server
   roles:
     - role: rhel_baseline
       vars:
-        rhel_baseline_ssh_keys_in_place: true   # see "SSH" below
+        rhel_baseline_admins:
+          - name: alice
+            ssh_keys: ["ssh-ed25519 AAAA... alice@laptop"]
+          - name: bob
+            ssh_keys: ["ssh-ed25519 AAAA... bob@laptop"]
+          - name: carol          # left the team
+            state: absent
+        rhel_baseline_sudo_nopasswd: true
 ```
 
 ## What it does
+
+### Admin users and sudo
+
+- one admin group (`admins` by default) that may use sudo, through `/etc/sudoers.d/90-baseline-admins`,
+  checked with `visudo -cf` before it is installed (a broken sudoers file can lock you out of root)
+- each admin in `rhel_baseline_admins` is created in that group with their SSH keys; the list
+  **replaces** their `authorized_keys`, so a removed key really stops working
+- `state: absent` removes a user who left (their home directory is kept for review)
+- users are handled **before** SSH, so the keys are in place before passwords are turned off
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `rhel_baseline_admin_group` | `admins` | group allowed to use sudo |
+| `rhel_baseline_admins` | `[]` | `name`, `ssh_keys`, optional `password_hash`, `state` |
+| `rhel_baseline_sudo_nopasswd` | `false` | sudo without a password (needed when admins have keys but no password) |
+
+CI logs in as the test admin **over SSH with her key** and runs `sudo`, checks that a password login
+is refused, and that the removed user is gone.
 
 ### SSH
 
@@ -31,8 +56,9 @@ settings. Each change is checked with `sshd -t` before sshd reloads, so a typo n
 - no X11 forwarding; optional `AllowGroups` and login banner
 - on EL8, adds the `Include` line that RHEL 9 already has
 
-**Lockout guard:** with passwords off, the role stops unless you set
-`rhel_baseline_ssh_keys_in_place: true`, so you confirm that the people who need access have a key.
+**Lockout guard:** with passwords off, the role stops unless at least one admin in
+`rhel_baseline_admins` has `ssh_keys`, or you set `rhel_baseline_ssh_keys_in_place: true` to confirm
+that the people who need access already have a key.
 
 | Variable | Default | Meaning |
 |---|---|---|

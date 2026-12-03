@@ -4,10 +4,12 @@
     that: >-
       rhel_baseline_ssh_password_authentication | bool
       or rhel_baseline_ssh_keys_in_place | bool
+      or (rhel_baseline__admins | default([]) | selectattr('state', 'eq', 'present')
+          | map(attribute='ssh_keys') | flatten | length > 0)
     fail_msg: >-
-      rhel_baseline_ssh_password_authentication is false, so SSH will accept keys only.
-      Make sure the people who need access have a key in authorized_keys, then set
-      rhel_baseline_ssh_keys_in_place: true.
+      rhel_baseline_ssh_password_authentication is false, so SSH will accept keys only, and no admin
+      in rhel_baseline_admins has ssh_keys. Add the admins' keys, or make sure the people who need
+      access already have a key in authorized_keys and set rhel_baseline_ssh_keys_in_place: true.
     quiet: true
 
 - name: Install the SSH server

@@ -1,10 +1,20 @@
 ---
 - name: Converge
   hosts: all
-  vars:
-    rhel_baseline_ssh_keys_in_place: true
-    rhel_baseline_ssh_banner: "Authorized access only."
+  pre_tasks:
+    - name: Read the test admin's public key
+      ansible.builtin.slurp:
+        src: /root/test_key.pub
+      register: test_key
   tasks:
     - name: Apply the role from this repository
       ansible.builtin.include_role:
         name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+      vars:
+        rhel_baseline_ssh_banner: "Authorized access only."
+        rhel_baseline_sudo_nopasswd: true
+        rhel_baseline_admins:
+          - name: alice
+            ssh_keys: ["{{ test_key.content | b64decode | trim }}"]
+          - name: olduser
+            state: absent
