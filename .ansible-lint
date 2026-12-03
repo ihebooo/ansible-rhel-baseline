@@ -1,0 +1,5 @@
+---
+exclude_paths:
+  - .github/
+skip_list:
+  - role-name[path]   # the repo directory is ansible-rhel-baseline, the role is rhel_baseline

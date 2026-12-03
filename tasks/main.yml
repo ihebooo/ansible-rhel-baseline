@@ -1,0 +1,10 @@
+---
+- name: Check the target system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] | int >= 8
+    fail_msg: >-
+      This role supports RHEL-compatible systems, version 8 and 9 (RHEL, Rocky Linux, AlmaLinux);
+      found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
+    quiet: true

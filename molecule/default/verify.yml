@@ -1,0 +1,8 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: true
+  tasks:
+    - name: The test host is RHEL-compatible
+      ansible.builtin.assert:
+        that: ansible_facts['os_family'] == 'RedHat'
