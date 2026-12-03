@@ -8,3 +8,6 @@
       This role supports RHEL-compatible systems, version 8 and 9 (RHEL, Rocky Linux, AlmaLinux);
       found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
     quiet: true
+
+- name: Harden SSH
+  ansible.builtin.include_tasks: ssh.yml

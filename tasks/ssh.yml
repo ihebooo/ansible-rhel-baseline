@@ -1,0 +1,63 @@
+---
+- name: Do not lock everyone out
+  ansible.builtin.assert:
+    that: >-
+      rhel_baseline_ssh_password_authentication | bool
+      or rhel_baseline_ssh_keys_in_place | bool
+    fail_msg: >-
+      rhel_baseline_ssh_password_authentication is false, so SSH will accept keys only.
+      Make sure the people who need access have a key in authorized_keys, then set
+      rhel_baseline_ssh_keys_in_place: true.
+    quiet: true
+
+- name: Install the SSH server
+  ansible.builtin.package:
+    name: openssh-server
+    state: present
+
+# The first start creates the host keys that "sshd -t" needs.
+- name: Enable and start sshd
+  ansible.builtin.service:
+    name: sshd
+    state: started
+    enabled: true
+
+# RHEL 9 already has this line; RHEL 8 does not read sshd_config.d/ without it.
+- name: Read the drop-in directory first
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    line: Include /etc/ssh/sshd_config.d/*.conf
+    insertbefore: BOF
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd
+
+- name: Create the drop-in directory
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the login banner
+  ansible.builtin.copy:
+    content: "{{ rhel_baseline_ssh_banner }}\n"
+    dest: /etc/ssh/baseline-banner
+    owner: root
+    group: root
+    mode: "0644"
+  when: rhel_baseline_ssh_banner | length > 0
+
+- name: Write the hardened SSH settings
+  ansible.builtin.template:
+    src: sshd-baseline.conf.j2
+    dest: /etc/ssh/sshd_config.d/01-baseline.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd
+
+- name: Check the full SSH configuration before sshd reloads it
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false

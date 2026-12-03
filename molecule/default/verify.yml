@@ -3,6 +3,30 @@
   hosts: all
   gather_facts: true
   tasks:
-    - name: The test host is RHEL-compatible
+    - name: Read the settings sshd really uses
+      ansible.builtin.command: /usr/sbin/sshd -T -C user=nobody,host=localhost,addr=127.0.0.1
+      register: sshd_effective
+      changed_when: false
+
+    - name: SSH is hardened
       ansible.builtin.assert:
-        that: ansible_facts['os_family'] == 'RedHat'
+        that:
+          - "'permitrootlogin no' in sshd_effective.stdout_lines"
+          - "'passwordauthentication no' in sshd_effective.stdout_lines"
+          - >-
+            'kbdinteractiveauthentication no' in sshd_effective.stdout_lines
+            or 'challengeresponseauthentication no' in sshd_effective.stdout_lines
+          - "'permitemptypasswords no' in sshd_effective.stdout_lines"
+          - "'maxauthtries 3' in sshd_effective.stdout_lines"
+          - "'x11forwarding no' in sshd_effective.stdout_lines"
+          - "'clientaliveinterval 300' in sshd_effective.stdout_lines"
+          - "'banner /etc/ssh/baseline-banner' in sshd_effective.stdout_lines"
+
+    - name: Check the sshd service
+      ansible.builtin.service_facts:
+
+    - name: The sshd service is running and enabled
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['sshd.service'].state == 'running'
+          - ansible_facts.services['sshd.service'].status == 'enabled'

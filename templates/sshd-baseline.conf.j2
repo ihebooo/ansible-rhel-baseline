@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+# Loaded before the other files in /etc/ssh/sshd_config.d/: for most settings the first value wins.
+Port {{ rhel_baseline_ssh_port }}
+PermitRootLogin {{ rhel_baseline_ssh_permit_root_login }}
+PasswordAuthentication {{ 'yes' if rhel_baseline_ssh_password_authentication else 'no' }}
+{# OpenSSH 8.0 on EL8 only knows the old name #}
+{{ 'ChallengeResponseAuthentication' if ansible_facts['distribution_major_version'] | int < 9 else 'KbdInteractiveAuthentication' }} no
+PermitEmptyPasswords no
+PubkeyAuthentication yes
+MaxAuthTries {{ rhel_baseline_ssh_max_auth_tries }}
+LoginGraceTime {{ rhel_baseline_ssh_login_grace_time }}
+ClientAliveInterval {{ rhel_baseline_ssh_client_alive_interval }}
+ClientAliveCountMax {{ rhel_baseline_ssh_client_alive_count_max }}
+X11Forwarding {{ 'yes' if rhel_baseline_ssh_x11_forwarding else 'no' }}
+{% if rhel_baseline_ssh_allow_groups | length > 0 %}
+AllowGroups {{ rhel_baseline_ssh_allow_groups | join(' ') }}
+{% endif %}
+{% if rhel_baseline_ssh_banner | length > 0 %}
+Banner /etc/ssh/baseline-banner
+{% endif %}
