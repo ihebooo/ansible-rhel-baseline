@@ -77,4 +77,14 @@
         -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null alice@127.0.0.1 true
       register: pw_login
       changed_when: false
-      failed_when: pw_login.rc != 255 or 'Permission denied (publickey)' not in pw_login.stderr
+      failed_when: pw_login.rc != 255
+
+    - name: The server offers keys only, never a password
+      vars:
+        # e.g. "Permission denied (publickey,gssapi-keyex,gssapi-with-mic)": the methods the server accepts
+        offered: "{{ pw_login.stderr | regex_search('Permission denied [(][^)]*[)]') | default('', true) }}"
+      ansible.builtin.assert:
+        that:
+          - offered is search('publickey')
+          - offered is not search('password|keyboard-interactive')
+        fail_msg: "Unexpected answer from sshd: {{ pw_login.stderr }}"
