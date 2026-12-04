@@ -18,3 +18,6 @@
             ssh_keys: ["{{ test_key.content | b64decode | trim }}"]
           - name: olduser
             state: absent
+        rhel_baseline_firewall_services: [https]
+        rhel_baseline_firewall_ports: ["8443/tcp"]
+        rhel_baseline_chrony_servers: [time.example.com]

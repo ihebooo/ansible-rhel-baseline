@@ -1,0 +1,59 @@
+---
+- name: Install firewalld
+  ansible.builtin.package:
+    name: firewalld
+    state: present
+
+- name: Enable and start firewalld
+  ansible.builtin.service:
+    name: firewalld
+    state: started
+    enabled: true
+
+- name: Read the default zone
+  ansible.builtin.command: firewall-cmd --get-default-zone
+  register: firewall_default_zone
+  changed_when: false
+
+# Changes the runtime and the permanent configuration at once.
+- name: Set the default zone
+  ansible.builtin.command: firewall-cmd --set-default-zone={{ rhel_baseline_firewall_default_zone }}
+  changed_when: true
+  when: firewall_default_zone.stdout != rhel_baseline_firewall_default_zone
+
+# Opened before anything is closed, so the current SSH session survives the run.
+- name: Keep SSH open
+  ansible.posix.firewalld:
+    zone: "{{ rhel_baseline_firewall_default_zone }}"
+    port: "{{ omit if rhel_baseline_ssh_port | int == 22 else rhel_baseline_ssh_port ~ '/tcp' }}"
+    service: "{{ 'ssh' if rhel_baseline_ssh_port | int == 22 else omit }}"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Open the allowed services
+  ansible.posix.firewalld:
+    zone: "{{ rhel_baseline_firewall_default_zone }}"
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ rhel_baseline_firewall_services }}"
+
+- name: Open the allowed ports
+  ansible.posix.firewalld:
+    zone: "{{ rhel_baseline_firewall_default_zone }}"
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ rhel_baseline_firewall_ports }}"
+
+- name: Close the unwanted services
+  ansible.posix.firewalld:
+    zone: "{{ rhel_baseline_firewall_default_zone }}"
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ rhel_baseline_firewall_remove_services | difference(rhel_baseline_firewall_services) | difference(['ssh']) }}"

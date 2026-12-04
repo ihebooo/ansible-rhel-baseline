@@ -15,3 +15,11 @@
 
 - name: Harden SSH
   ansible.builtin.include_tasks: ssh.yml
+
+- name: Firewall
+  ansible.builtin.include_tasks: firewall.yml
+  when: rhel_baseline_firewall_enabled | bool
+
+- name: Time sync
+  ansible.builtin.include_tasks: chrony.yml
+  when: rhel_baseline_chrony_enabled | bool

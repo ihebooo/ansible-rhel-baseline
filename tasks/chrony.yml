@@ -1,0 +1,28 @@
+---
+- name: At least one time source
+  ansible.builtin.assert:
+    that: (rhel_baseline_chrony_servers + rhel_baseline_chrony_pools) | length > 0
+    fail_msg: rhel_baseline_chrony_servers and rhel_baseline_chrony_pools are both empty.
+    quiet: true
+
+- name: Install chrony
+  ansible.builtin.package:
+    name: chrony
+    state: present
+
+# "chronyd -p" parses the file and prints it: a bad directive fails before it is installed.
+- name: Write the chrony configuration
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/chronyd -p -f %s
+  notify: Restart chronyd
+
+- name: Enable and start chronyd
+  ansible.builtin.service:
+    name: chronyd
+    state: started
+    enabled: true

@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+{% for server in rhel_baseline_chrony_servers %}
+server {{ server }} iburst prefer
+{% endfor %}
+{% for pool in rhel_baseline_chrony_pools %}
+pool {{ pool }} iburst
+{% endfor %}
+
+# Remember the clock's drift rate between restarts.
+driftfile /var/lib/chrony/drift
+# Step the clock right after boot if it is far off, slew it after that.
+makestep {{ rhel_baseline_chrony_makestep_threshold }} 3
+# Copy the system time to the hardware clock every 11 minutes.
+rtcsync
+# Leap seconds from the time zone database.
+leapsectz right/UTC
+keyfile /etc/chrony.keys
+logdir /var/log/chrony

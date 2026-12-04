@@ -9,5 +9,5 @@ galaxy_info:
   platforms:
     - name: EL
       versions: ["8", "9"]
-  galaxy_tags: [rhel, rocky, almalinux, hardening, security, baseline, ssh]
+  galaxy_tags: [rhel, rocky, almalinux, hardening, security, baseline, ssh, firewalld, chrony]
 dependencies: []

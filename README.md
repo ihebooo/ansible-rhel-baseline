@@ -24,6 +24,8 @@ into a hardened, ready-to-use baseline: the settings I apply to every new server
           - name: carol          # left the team
             state: absent
         rhel_baseline_sudo_nopasswd: true
+        rhel_baseline_firewall_services: [https]
+        rhel_baseline_chrony_servers: [ntp1.example.com, ntp2.example.com]
 ```
 
 ## What it does
@@ -75,10 +77,47 @@ that the people who need access already have a key.
 
 CI checks the settings sshd **really uses**, with `sshd -T`.
 
+### Firewall (firewalld)
+
+- firewalld installed, enabled and running; the default zone set from a variable
+- services and ports opened from variables, **permanent and runtime at once**, so a reboot or a
+  `firewall-cmd --reload` gives the same rules
+- SSH (on `rhel_baseline_ssh_port`) is **always** opened first, before anything is closed, so the run
+  never cuts off the session it is using
+- `cockpit`, which RHEL opens by default, is closed unless you list it
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `rhel_baseline_firewall_enabled` | `true` | manage firewalld |
+| `rhel_baseline_firewall_default_zone` | `public` | default zone |
+| `rhel_baseline_firewall_services` | `[]` | services to open, e.g. `[https, postgresql]` |
+| `rhel_baseline_firewall_ports` | `[]` | ports to open, e.g. `["8443/tcp"]` |
+| `rhel_baseline_firewall_remove_services` | `[cockpit]` | services to close |
+
+The role needs the `ansible.posix` collection: `ansible-galaxy collection install -r requirements.yml`.
+
+### Time sync (chrony)
+
+- `/etc/chrony.conf` written from a template and checked with `chronyd -p` before it is installed
+- your own NTP servers first (`prefer`), the public pool as a fallback; the role stops if both are empty
+- the clock is stepped right after boot when it is far off, then only slewed; `rtcsync` keeps the
+  hardware clock in step
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `rhel_baseline_chrony_enabled` | `true` | manage chrony |
+| `rhel_baseline_chrony_servers` | `[]` | your NTP servers, e.g. `[ntp1.example.com]` |
+| `rhel_baseline_chrony_pools` | `[pool.ntp.org]` | fallback pools |
+| `rhel_baseline_chrony_makestep_threshold` | `1.0` | seconds off before the clock is stepped |
+
+CI checks the zone, services and ports firewalld **really applies** (runtime and permanent must match),
+and that chronyd runs with the configured server listed before the pool.
+
 ## Development
 
 ```bash
 pip install ansible-core molecule "molecule-plugins[docker]"
+ansible-galaxy collection install -r requirements.yml
 molecule test        # Rocky Linux 9 container with systemd
 ```
 

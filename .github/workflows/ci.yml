@@ -15,6 +15,8 @@ jobs:
           python-version: "3.12"
       - name: Install linters
         run: pip install --quiet "ansible-core==2.17.7" "ansible-lint==24.12.2" "yamllint==1.35.1"
+      - name: Install the role's collections
+        run: ansible-galaxy collection install -r requirements.yml
       - name: yamllint
         run: yamllint .
       - name: ansible-lint
@@ -32,6 +34,7 @@ jobs:
           pip install --quiet "ansible-core==2.17.7" "molecule==24.12.0" "molecule-plugins[docker]==23.6.0" \
             "docker==7.1.0" "requests<2.32.4"
           ansible-galaxy collection install community.docker
+          ansible-galaxy collection install -r requirements.yml
       - name: molecule test (Rocky Linux 9)
         run: molecule test
         env:

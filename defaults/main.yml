@@ -22,3 +22,20 @@ rhel_baseline_admin_group: admins
 #   state: present                                  # absent removes the user (home kept)
 rhel_baseline_admins: []
 rhel_baseline_sudo_nopasswd: false                  # true: admins use sudo without a password
+
+# ---------------------------------------------------------------- firewall (firewalld)
+rhel_baseline_firewall_enabled: true
+rhel_baseline_firewall_default_zone: public
+# Services and ports opened in the default zone. SSH (rhel_baseline_ssh_port) is always kept open.
+rhel_baseline_firewall_services: []                 # e.g. [https, postgresql]
+rhel_baseline_firewall_ports: []                    # e.g. ["8443/tcp", "161/udp"]
+# Services closed in the default zone; RHEL opens cockpit by default even when it is not installed.
+rhel_baseline_firewall_remove_services: [cockpit]
+
+# ---------------------------------------------------------------- time sync (chrony)
+rhel_baseline_chrony_enabled: true
+# Your own NTP servers come first; the pools are the fallback. Both empty is refused.
+rhel_baseline_chrony_servers: []                    # e.g. [ntp1.example.com, ntp2.example.com]
+rhel_baseline_chrony_pools: [pool.ntp.org]
+# Step the clock instead of slewing it when it is more than this many seconds off (first 3 updates).
+rhel_baseline_chrony_makestep_threshold: 1.0

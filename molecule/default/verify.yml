@@ -88,3 +88,51 @@
           - offered is search('publickey')
           - offered is not search('password|keyboard-interactive')
         fail_msg: "Unexpected answer from sshd: {{ pw_login.stderr }}"
+
+    - name: Read the firewall state
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - firewall-cmd --get-default-zone
+        - firewall-cmd --list-services
+        - firewall-cmd --list-ports
+        - firewall-cmd --permanent --list-services
+      register: fw
+      changed_when: false
+
+    - name: The firewall allows SSH and the configured services and ports, and nothing else
+      vars:
+        runtime_services: "{{ fw.results[1].stdout.split() }}"
+        permanent_services: "{{ fw.results[3].stdout.split() }}"
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['firewalld.service'].state == 'running'
+          - ansible_facts.services['firewalld.service'].status == 'enabled'
+          - fw.results[0].stdout == 'public'
+          - "'ssh' in runtime_services"
+          - "'https' in runtime_services"
+          - "'cockpit' not in runtime_services"
+          - "'8443/tcp' in fw.results[2].stdout.split()"
+          - runtime_services | sort == permanent_services | sort
+        fail_msg: "Firewall: {{ fw.results | map(attribute='stdout') | list }}"
+
+    - name: Read the chrony configuration
+      ansible.builtin.slurp:
+        src: /etc/chrony.conf
+      register: chrony_conf
+
+    - name: Ask chronyd for its sources
+      ansible.builtin.command: chronyc -n sources
+      register: chrony_sources
+      changed_when: false
+
+    - name: Chrony uses the configured server first, then the pool
+      vars:
+        conf: "{{ chrony_conf.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['chronyd.service'].state == 'running'
+          - ansible_facts.services['chronyd.service'].status == 'enabled'
+          - conf is search('(?m)^server time\.example\.com iburst prefer$')
+          - conf is search('(?m)^pool pool\.ntp\.org iburst$')
+          - conf.find('time.example.com') < conf.find('pool.ntp.org')
+          - chrony_sources.rc == 0
