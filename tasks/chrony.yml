@@ -11,7 +11,8 @@
     state: present
 
 # "chronyd -p" parses the file and prints it: a bad directive fails before it is installed.
-# "-u root": otherwise chronyd drops to the chrony user and cannot read Ansible's temporary file.
+# chronyd reads it as the chrony user, which cannot open Ansible's temporary file under /root,
+# so the check runs on a readable copy in /run (only root can write there).
 - name: Write the chrony configuration
   ansible.builtin.template:
     src: chrony.conf.j2
@@ -19,7 +20,10 @@
     owner: root
     group: root
     mode: "0644"
-    validate: /usr/sbin/chronyd -u root -p -f %s
+    validate: >-
+      sh -c 'install -m 0644 "$0" /run/chrony-baseline-check.conf
+      && /usr/sbin/chronyd -p -f /run/chrony-baseline-check.conf > /dev/null;
+      rc=$?; rm -f /run/chrony-baseline-check.conf; exit $rc' %s
   notify: Restart chronyd
 
 - name: Enable and start chronyd
