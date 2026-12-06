@@ -1,0 +1,22 @@
+---
+- name: Install auditd
+  ansible.builtin.package:
+    name: audit
+    state: present
+
+# augenrules joins every file in /etc/audit/rules.d/ in name order; 50- comes after the
+# distribution's defaults (buffer size, failure mode) and before 99-finalize.rules.
+- name: Write the audit rules
+  ansible.builtin.template:
+    src: audit-baseline.rules.j2
+    dest: /etc/audit/rules.d/50-baseline.rules
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Load the audit rules
+
+- name: Enable auditd
+  ansible.builtin.service:
+    name: auditd
+    enabled: true
+    state: "{{ 'started' if rhel_baseline_auditd_load_rules | bool else omit }}"

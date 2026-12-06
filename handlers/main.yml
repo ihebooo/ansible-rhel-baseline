@@ -8,3 +8,14 @@
   ansible.builtin.service:
     name: chronyd
     state: restarted
+
+- name: Restart journald
+  ansible.builtin.service:
+    name: systemd-journald
+    state: restarted
+
+# auditd refuses "systemctl restart"; augenrules merges /etc/audit/rules.d/ and loads the result.
+- name: Load the audit rules
+  ansible.builtin.command: /usr/sbin/augenrules --load
+  changed_when: true
+  when: rhel_baseline_auditd_load_rules | bool

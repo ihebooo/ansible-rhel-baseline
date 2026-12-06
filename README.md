@@ -113,6 +113,56 @@ The role needs the `ansible.posix` collection: `ansible-galaxy collection instal
 CI checks the zone, services and ports firewalld **really applies** (runtime and permanent must match),
 and that chronyd runs with the configured server listed before the pool.
 
+### Journal (systemd-journald)
+
+- a drop-in, `/etc/systemd/journald.conf.d/50-baseline.conf`: `Storage=persistent`, so the logs from
+  before a crash or reboot are still in `/var/log/journal`
+- a size limit (1 GB by default) and a minimum of free space it always leaves on `/var`; optional
+  maximum age
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `rhel_baseline_journald_enabled` | `true` | manage journald |
+| `rhel_baseline_journald_system_max_use` | `1G` | most disk space the journal may use |
+| `rhel_baseline_journald_system_keep_free` | `2G` | free space the journal always leaves |
+| `rhel_baseline_journald_max_retention` | `""` | e.g. `3month`; empty = limited by size only |
+
+### Audit rules (auditd)
+
+`/etc/audit/rules.d/50-baseline.rules`, loaded with `augenrules --load` (auditd refuses
+`systemctl restart`). Each rule has a key, so `ausearch -k <key> -i` finds the events:
+
+| Key | What is recorded |
+|---|---|
+| `logins` | writes to `lastlog`, `wtmp` and `btmp`: logins and failed logins |
+| `sudo` | every command a real user (auid >= 1000) runs through `sudo` |
+| `sudoers` | changes to `/etc/sudoers` and `/etc/sudoers.d/` |
+| `etc_changes` | every write or attribute change under `/etc` |
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `rhel_baseline_auditd_enabled` | `true` | install auditd and the rules |
+| `rhel_baseline_auditd_load_rules` | `true`, `false` in containers | start auditd and load the rules now |
+| `rhel_baseline_auditd_extra_rules` | `[]` | more rule lines |
+| `rhel_baseline_auditd_immutable` | `false` | add `-e 2`: rules locked until the next reboot |
+
+In a container the kernel's audit system belongs to the host, so auditd cannot run there; the role
+detects this, installs the rules and enables auditd, and they load on a real boot.
+
+### Automatic updates (dnf-automatic), optional
+
+Off by default. When on, the daily `dnf-automatic.timer` downloads and applies **security** updates
+(or every update with `rhel_baseline_auto_updates_type: default`). Nothing reboots the server.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `rhel_baseline_auto_updates_enabled` | `false` | install and enable dnf-automatic |
+| `rhel_baseline_auto_updates_type` | `security` | `security` or `default` (every update) |
+| `rhel_baseline_auto_updates_apply` | `true` | `false`: only download them |
+
+CI checks that journal files really land in `/var/log/journal`, that the rules file has every rule
+and auditd is enabled, and that the dnf-automatic timer is active with security updates applied.
+
 ## Development
 
 ```bash

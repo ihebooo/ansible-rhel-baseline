@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Journal]
+# Keep the logs across reboots, in /var/log/journal.
+Storage=persistent
+Compress=yes
+SystemMaxUse={{ rhel_baseline_journald_system_max_use }}
+SystemKeepFree={{ rhel_baseline_journald_system_keep_free }}
+{% if rhel_baseline_journald_max_retention | length > 0 %}
+MaxRetentionSec={{ rhel_baseline_journald_max_retention }}
+{% endif %}

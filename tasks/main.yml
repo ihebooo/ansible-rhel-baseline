@@ -23,3 +23,15 @@
 - name: Time sync
   ansible.builtin.include_tasks: chrony.yml
   when: rhel_baseline_chrony_enabled | bool
+
+- name: Persistent journal
+  ansible.builtin.include_tasks: journald.yml
+  when: rhel_baseline_journald_enabled | bool
+
+- name: Audit rules
+  ansible.builtin.include_tasks: auditd.yml
+  when: rhel_baseline_auditd_enabled | bool
+
+- name: Automatic updates
+  ansible.builtin.include_tasks: updates.yml
+  when: rhel_baseline_auto_updates_enabled | bool

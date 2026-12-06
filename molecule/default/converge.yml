@@ -21,3 +21,6 @@
         rhel_baseline_firewall_services: [https]
         rhel_baseline_firewall_ports: ["8443/tcp"]
         rhel_baseline_chrony_servers: [time.example.com]
+        rhel_baseline_journald_system_max_use: 500M
+        rhel_baseline_auditd_extra_rules: ["-w /opt/app/conf/ -p wa -k app_config"]
+        rhel_baseline_auto_updates_enabled: true

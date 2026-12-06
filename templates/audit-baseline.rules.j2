@@ -1,0 +1,27 @@
+## {{ ansible_managed }}
+## Search the log by key, e.g.: ausearch -k sudo -i --start today
+
+## Logins: successful, failed and last login records
+-w /var/log/lastlog -p wa -k logins
+-w /var/log/wtmp -p wa -k logins
+-w /var/log/btmp -p wa -k logins
+
+## sudo: every command run through sudo by a real user, and changes to who may use it
+-a always,exit -F path=/usr/bin/sudo -F perm=x -F auid>=1000 -F auid!=unset -k sudo
+-w /etc/sudoers -p wa -k sudoers
+-w /etc/sudoers.d/ -p wa -k sudoers
+
+## Every write or attribute change under /etc
+-w /etc/ -p wa -k etc_changes
+{% if rhel_baseline_auditd_extra_rules | length > 0 %}
+
+## Extra rules (rhel_baseline_auditd_extra_rules)
+{% for rule in rhel_baseline_auditd_extra_rules %}
+{{ rule }}
+{% endfor %}
+{% endif %}
+{% if rhel_baseline_auditd_immutable | bool %}
+
+## Lock the rules until the next reboot
+-e 2
+{% endif %}

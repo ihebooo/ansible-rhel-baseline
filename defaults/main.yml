@@ -39,3 +39,26 @@ rhel_baseline_chrony_servers: []                    # e.g. [ntp1.example.com, nt
 rhel_baseline_chrony_pools: [pool.ntp.org]
 # Step the clock instead of slewing it when it is more than this many seconds off (first 3 updates).
 rhel_baseline_chrony_makestep_threshold: 1.0
+
+# ---------------------------------------------------------------- journal (systemd-journald)
+rhel_baseline_journald_enabled: true
+# Keep the journal in /var/log/journal, so the logs from before a reboot are still there.
+rhel_baseline_journald_system_max_use: 1G           # the journal never grows past this on disk
+rhel_baseline_journald_system_keep_free: 2G         # and always leaves this much free on /var
+rhel_baseline_journald_max_retention: ""            # e.g. 3month; empty = limited by size only
+
+# ---------------------------------------------------------------- audit (auditd)
+rhel_baseline_auditd_enabled: true
+# Start auditd and load the rules now. Off in containers: the kernel's audit system belongs to the
+# host there, so auditd cannot run; the rules are still installed and load on a real boot.
+rhel_baseline_auditd_load_rules: >-
+  {{ ansible_facts['virtualization_type'] | default('') not in
+     ['docker', 'podman', 'container', 'containerd', 'lxc', 'systemd-nspawn'] }}
+rhel_baseline_auditd_extra_rules: []                # more lines for the rules file, e.g. ["-w /opt/app/conf -p wa -k app"]
+# "-e 2" at the end: the rules cannot change until the next reboot (an attacker cannot turn them off).
+rhel_baseline_auditd_immutable: false
+
+# ---------------------------------------------------------------- automatic updates (dnf-automatic)
+rhel_baseline_auto_updates_enabled: false
+rhel_baseline_auto_updates_type: security           # "security" or "default" (every update)
+rhel_baseline_auto_updates_apply: true              # false: only download, apply them yourself

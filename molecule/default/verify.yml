@@ -136,3 +136,65 @@
           - conf is search('(?m)^pool pool\.ntp\.org iburst$')
           - conf.find('time.example.com') < conf.find('pool.ntp.org')
           - chrony_sources.rc == 0
+
+    - name: Read the journald settings in effect
+      ansible.builtin.command: systemd-analyze cat-config systemd/journald.conf
+      register: journald_conf
+      changed_when: false
+
+    - name: Move the journal from /run to /var/log/journal
+      ansible.builtin.command: journalctl --flush
+      changed_when: false
+
+    - name: Look for journal files on disk
+      ansible.builtin.find:
+        paths: /var/log/journal
+        patterns: "*.journal"
+        recurse: true
+      register: journal_files
+
+    - name: The journal is persistent and limited in size
+      ansible.builtin.assert:
+        that:
+          - journald_conf.stdout is search('(?m)^Storage=persistent$')
+          - journald_conf.stdout is search('(?m)^SystemMaxUse=500M$')
+          - journal_files.matched > 0
+        fail_msg: "Journal files in /var/log/journal: {{ journal_files.matched }}"
+
+    - name: Read the audit rules
+      ansible.builtin.slurp:
+        src: /etc/audit/rules.d/50-baseline.rules
+      register: audit_rules
+
+    - name: The audit rules cover logins, sudo, /etc and the extra rule, and auditd is enabled
+      vars:
+        rules: "{{ audit_rules.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - rules is search('(?m)^-w /var/log/lastlog -p wa -k logins$')
+          - rules is search('(?m)^-a always,exit -F path=/usr/bin/sudo -F perm=x .* -k sudo$')
+          - rules is search('(?m)^-w /etc/sudoers\.d/ -p wa -k sudoers$')
+          - rules is search('(?m)^-w /etc/ -p wa -k etc_changes$')
+          - rules is search('(?m)^-w /opt/app/conf/ -p wa -k app_config$')
+          - rules is not search('(?m)^-e 2$')
+          - ansible_facts.services['auditd.service'].status == 'enabled'
+
+    - name: Read the dnf-automatic settings and timer
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - grep -E '^(upgrade_type|apply_updates|download_updates) = ' /etc/dnf/automatic.conf
+        - systemctl is-enabled dnf-automatic.timer
+        - systemctl is-active dnf-automatic.timer
+      register: dnf_auto
+      changed_when: false
+
+    - name: Security updates are downloaded and applied every day
+      ansible.builtin.assert:
+        that:
+          - "'upgrade_type = security' in dnf_auto.results[0].stdout_lines"
+          - "'apply_updates = yes' in dnf_auto.results[0].stdout_lines"
+          - "'download_updates = yes' in dnf_auto.results[0].stdout_lines"
+          - dnf_auto.results[0].stdout_lines | length == 3
+          - dnf_auto.results[1].stdout == 'enabled'
+          - dnf_auto.results[2].stdout == 'active'
+        fail_msg: "{{ dnf_auto.results | map(attribute='stdout') | list }}"
