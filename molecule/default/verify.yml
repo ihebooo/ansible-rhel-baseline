@@ -166,6 +166,14 @@
         src: /etc/audit/rules.d/50-baseline.rules
       register: audit_rules
 
+    # auditd cannot start in a container, so ask systemd directly instead of service_facts,
+    # which does not always report the enable state of a unit that never ran.
+    - name: Is auditd enabled at boot?
+      ansible.builtin.command: systemctl is-enabled auditd.service
+      register: auditd_enabled
+      changed_when: false
+      failed_when: false
+
     - name: The audit rules cover logins, sudo, /etc and the extra rule, and auditd is enabled
       vars:
         rules: "{{ audit_rules.content | b64decode }}"
@@ -177,7 +185,8 @@
           - rules is search('(?m)^-w /etc/ -p wa -k etc_changes$')
           - rules is search('(?m)^-w /opt/app/conf/ -p wa -k app_config$')
           - rules is not search('(?m)^-e 2$')
-          - ansible_facts.services['auditd.service'].status == 'enabled'
+          - auditd_enabled.stdout == 'enabled'
+        fail_msg: "systemctl is-enabled auditd: {{ auditd_enabled.stdout }} {{ auditd_enabled.stderr }}"
 
     - name: Read the dnf-automatic settings and timer
       ansible.builtin.command: "{{ item }}"
