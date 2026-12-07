@@ -33,9 +33,14 @@ jobs:
         run: |
           pip install --quiet "ansible-core==2.17.7" "molecule==24.12.0" "molecule-plugins[docker]==23.6.0" \
             "docker==7.1.0" "requests<2.32.4"
-          ansible-galaxy collection install community.docker
-          ansible-galaxy collection install -r requirements.yml
+          # Galaxy sometimes times out: try three times before failing the job.
+          for try in 1 2 3; do
+            ansible-galaxy collection install community.docker && ansible-galaxy collection install -r requirements.yml && break
+            [ "$try" -lt 3 ] || exit 1
+            sleep 20
+          done
       - name: molecule test (Rocky Linux 9)
+        id: molecule
         shell: bash
         run: |
           set -o pipefail
@@ -45,7 +50,7 @@ jobs:
           ANSIBLE_FORCE_COLOR: "1"
       # Annotations show on the run page and in the API without opening the full log.
       - name: Annotate the failing tasks
-        if: failure()
+        if: failure() && steps.molecule.outcome == 'failure'
         shell: bash
         run: |
           sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g' molecule.log \
