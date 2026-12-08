@@ -161,7 +161,7 @@
         - firewall-cmd --list-ports
         - firewall-cmd --permanent --list-services
         - firewall-cmd --permanent --list-ports
-        - firewall-cmd --permanent --get-default-zone
+        - grep -E '^DefaultZone=' /etc/firewalld/firewalld.conf   # the zone saved for the next boot
       register: fw
       changed_when: false
 
@@ -180,7 +180,7 @@
           - "'8443/tcp' in fw.results[2].stdout.split()"
           - runtime_services | sort == permanent_services | sort
           - fw.results[2].stdout.split() | sort == fw.results[4].stdout.split() | sort
-          - fw.results[5].stdout == 'public'
+          - fw.results[5].stdout == 'DefaultZone=public'
         fail_msg: "Firewall: {{ fw.results | map(attribute='stdout') | list }}"
 
     - name: Read the chrony configuration
