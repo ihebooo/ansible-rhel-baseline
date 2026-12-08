@@ -169,7 +169,14 @@ and auditd is enabled, and that the dnf-automatic timer is active with security 
 pip install ansible-core molecule "molecule-plugins[docker]"
 ansible-galaxy collection install -r requirements.yml
 molecule test        # Rocky Linux 9 container with systemd
+MOLECULE_IMAGE=almalinux/9-init:latest molecule test   # the same on AlmaLinux 9
 ```
+
+`molecule test` applies the role, applies it a second time and fails if anything changed
+(idempotence), then `verify.yml` checks every setting on the running system: the effective sshd
+configuration (`sshd -T`), an SSH login with a key and with a password, owners and modes of every
+file the role writes, firewalld runtime = permanent, chrony sources, journald, audit rules and the
+dnf-automatic timer. CI runs it on Rocky Linux 9 and AlmaLinux 9.
 
 ## License
 

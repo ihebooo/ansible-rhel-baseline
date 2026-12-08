@@ -21,6 +21,63 @@
           - "'x11forwarding no' in sshd_effective.stdout_lines"
           - "'clientaliveinterval 300' in sshd_effective.stdout_lines"
           - "'banner /etc/ssh/baseline-banner' in sshd_effective.stdout_lines"
+          - "'port 22' in sshd_effective.stdout_lines"
+          - "'pubkeyauthentication yes' in sshd_effective.stdout_lines"
+          - "'logingracetime 30' in sshd_effective.stdout_lines"
+          - "'clientalivecountmax 3' in sshd_effective.stdout_lines"
+        fail_msg: "sshd -T: {{ sshd_effective.stdout_lines }}"
+
+    - name: Read the owner and mode of the files the role writes
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/ssh/sshd_config.d/01-baseline.conf
+        - /etc/sudoers.d/90-baseline-admins
+        - /home/alice/.ssh
+        - /home/alice/.ssh/authorized_keys
+        - /etc/audit/rules.d/50-baseline.rules
+      register: modes
+
+    - name: Every file the role writes has the right owner and mode
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == expected[item.item].owner
+          - item.stat.mode == expected[item.item].mode
+        fail_msg: "{{ item.item }}: {{ item.stat.pw_name | default('missing') }} {{ item.stat.mode | default('') }}"
+        quiet: true
+      loop: "{{ modes.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      vars:
+        expected:
+          /etc/ssh/sshd_config.d/01-baseline.conf: {owner: root, mode: "0600"}
+          /etc/sudoers.d/90-baseline-admins: {owner: root, mode: "0440"}
+          /home/alice/.ssh: {owner: alice, mode: "0700"}
+          /home/alice/.ssh/authorized_keys: {owner: alice, mode: "0600"}
+          /etc/audit/rules.d/50-baseline.rules: {owner: root, mode: "0600"}
+
+    - name: Read the banner, the sudoers drop-in and Alice's keys
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /etc/ssh/baseline-banner
+        - /etc/sudoers.d/90-baseline-admins
+        - /home/alice/.ssh/authorized_keys
+        - /root/test_key.pub
+      register: contents
+
+    - name: The banner, the sudo rule and Alice's keys are exactly as configured
+      vars:
+        banner: "{{ contents.results[0].content | b64decode }}"
+        sudoers: "{{ contents.results[1].content | b64decode }}"
+        authorized_keys: "{{ contents.results[2].content | b64decode }}"
+        test_key: "{{ contents.results[3].content | b64decode | trim }}"
+      ansible.builtin.assert:
+        that:
+          - banner | trim == 'Authorized access only.'
+          - sudoers is search('(?m)^%admins ALL=\(ALL\) NOPASSWD: ALL$')
+          - authorized_keys | trim == test_key
 
     - name: Check the sshd service
       ansible.builtin.service_facts:
@@ -36,9 +93,16 @@
         database: group
         key: admins
 
-    - name: Alice is in the admin group
+    - name: Read Alice's account
+      ansible.builtin.getent:
+        database: passwd
+        key: alice
+
+    - name: Alice is in the admin group and has a login shell
       ansible.builtin.assert:
-        that: "'alice' in ansible_facts.getent_group.admins[2].split(',')"
+        that:
+          - "'alice' in ansible_facts.getent_group.admins[2].split(',')"
+          - ansible_facts.getent_passwd.alice[5] == '/bin/bash'
 
     - name: Look for the removed user
       ansible.builtin.command: getent passwd olduser
@@ -96,6 +160,8 @@
         - firewall-cmd --list-services
         - firewall-cmd --list-ports
         - firewall-cmd --permanent --list-services
+        - firewall-cmd --permanent --list-ports
+        - firewall-cmd --permanent --get-default-zone
       register: fw
       changed_when: false
 
@@ -113,6 +179,8 @@
           - "'cockpit' not in runtime_services"
           - "'8443/tcp' in fw.results[2].stdout.split()"
           - runtime_services | sort == permanent_services | sort
+          - fw.results[2].stdout.split() | sort == fw.results[4].stdout.split() | sort
+          - fw.results[5].stdout == 'public'
         fail_msg: "Firewall: {{ fw.results | map(attribute='stdout') | list }}"
 
     - name: Read the chrony configuration
@@ -135,6 +203,7 @@
           - conf is search('(?m)^server time\.example\.com iburst prefer$')
           - conf is search('(?m)^pool pool\.ntp\.org iburst$')
           - conf.find('time.example.com') < conf.find('pool.ntp.org')
+          - conf is search('(?m)^makestep 1\.0 3$')
           - chrony_sources.rc == 0
 
     - name: Read the journald settings in effect
@@ -158,6 +227,9 @@
         that:
           - journald_conf.stdout is search('(?m)^Storage=persistent$')
           - journald_conf.stdout is search('(?m)^SystemMaxUse=500M$')
+          - journald_conf.stdout is search('(?m)^SystemKeepFree=2G$')
+          - journald_conf.stdout is search('(?m)^Compress=yes$')
+          - journald_conf.stdout is not search('(?m)^MaxRetentionSec=')
           - journal_files.matched > 0
         fail_msg: "Journal files in /var/log/journal: {{ journal_files.matched }}"
 

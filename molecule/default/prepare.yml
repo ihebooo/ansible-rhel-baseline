@@ -3,6 +3,12 @@
   hosts: all
   gather_facts: false
   tasks:
+    # Minimal images such as almalinux/9-init come without Python, which Ansible modules need.
+    - name: Install Python if the image has none
+      ansible.builtin.raw: command -v python3 >/dev/null || { dnf -y -q install python3 && echo installed; }
+      register: python_install
+      changed_when: "'installed' in python_install.stdout"
+
     - name: Install the SSH client for the login test
       ansible.builtin.package:
         name: openssh-clients

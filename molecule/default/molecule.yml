@@ -1,10 +1,12 @@
 ---
 # Real systemd in the container, so the role manages services exactly as on a VM.
+# CI runs this scenario once per distribution by setting MOLECULE_IMAGE (any image that boots
+# systemd as PID 1); without it, Rocky Linux 9.
 driver:
   name: docker
 platforms:
-  - name: rocky9
-    image: geerlingguy/docker-rockylinux9-ansible:latest
+  - name: instance
+    image: ${MOLECULE_IMAGE:-geerlingguy/docker-rockylinux9-ansible:latest}
     pre_build_image: true
     privileged: true
     cgroupns_mode: host

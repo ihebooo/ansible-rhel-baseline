@@ -23,7 +23,16 @@ jobs:
         run: ansible-lint
 
   molecule:
+    name: molecule (${{ matrix.distro }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: Rocky Linux 9
+            image: geerlingguy/docker-rockylinux9-ansible:latest
+          - distro: AlmaLinux 9
+            image: almalinux/9-init:latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,22 +48,26 @@ jobs:
             [ "$try" -lt 3 ] || exit 1
             sleep 20
           done
-      - name: molecule test (Rocky Linux 9)
+      # converge, then converge again (idempotence: nothing may change), then verify
+      - name: molecule test (${{ matrix.distro }})
         id: molecule
         shell: bash
         run: |
           set -o pipefail
           molecule test 2>&1 | tee molecule.log
         env:
+          MOLECULE_IMAGE: ${{ matrix.image }}
           PY_COLORS: "1"
           ANSIBLE_FORCE_COLOR: "1"
       # Annotations show on the run page and in the API without opening the full log.
       - name: Annotate the failing tasks
         if: failure() && steps.molecule.outcome == 'failure'
         shell: bash
+        env:
+          DISTRO: ${{ matrix.distro }}
         run: |
           sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g' molecule.log \
             | grep -E -B 4 -A 20 'fatal: |FAILED!|failed: \[|Idempotence test failed|CRITICAL' \
             | head -c 20000 > failure.txt || true
           [ -s failure.txt ] || tail -n 60 molecule.log > failure.txt
-          echo "::error title=Molecule failed::$(tr -d '\r' < failure.txt | awk '{gsub(/%/, "%25"); printf "%s%%0A", $0}')"
+          echo "::error title=Molecule failed on $DISTRO::$(tr -d '\r' < failure.txt | awk '{gsub(/%/, "%25"); printf "%s%%0A", $0}')"
