@@ -6,7 +6,33 @@
 An Ansible role that turns a fresh RHEL-compatible server (RHEL, Rocky Linux, AlmaLinux 8 and 9)
 into a hardened, ready-to-use baseline: the settings I apply to every new server, in one role.
 
-**Status:** work in progress, built one small step a day. Every step is tested with Molecule in CI.
+**Status:** [`v0.1.0`](https://github.com/ihebooo/ansible-rhel-baseline/releases/tag/v0.1.0), the first
+release. Every setting is tested with Molecule in CI on Rocky Linux 9 and AlmaLinux 9.
+What changed between versions: [CHANGELOG](CHANGELOG.md).
+
+## Requirements
+
+- Ansible (`ansible-core`) 2.15 or newer on the control node
+- the `ansible.posix` collection (firewalld): `ansible-galaxy collection install -r requirements.yml`
+- target: RHEL, Rocky Linux or AlmaLinux 8 or 9; the role stops on anything else
+- `become: true`: every task changes system files
+
+## Install
+
+```yaml
+# requirements.yml in your project
+roles:
+  - name: rhel_baseline
+    src: https://github.com/ihebooo/ansible-rhel-baseline.git
+    scm: git
+    version: v0.1.0
+collections:
+  - name: ansible.posix
+```
+
+```bash
+ansible-galaxy install -r requirements.yml
+```
 
 ## Usage
 
@@ -28,7 +54,12 @@ into a hardened, ready-to-use baseline: the settings I apply to every new server
         rhel_baseline_chrony_servers: [ntp1.example.com, ntp2.example.com]
 ```
 
+Run it on a test server first with `--check --diff` to see every file it would change.
+
 ## What it does
+
+Each section below lists **every** variable of that part, its default and what it changes. All of
+them are in [`defaults/main.yml`](defaults/main.yml), with a comment on each.
 
 ### Admin users and sudo
 
@@ -162,6 +193,25 @@ Off by default. When on, the daily `dnf-automatic.timer` downloads and applies *
 
 CI checks that journal files really land in `/var/log/journal`, that the rules file has every rule
 and auditd is enabled, and that the dnf-automatic timer is active with security updates applied.
+
+## Why these defaults
+
+The defaults are the safe choice for a server that is reachable over the network; each one can be
+relaxed with its variable when a server really needs it.
+
+| Default | Why |
+|---|---|
+| keys only, no root login | passwords can be guessed or reused; a key cannot be brute-forced, and with no direct root login every action is tied to a named admin (and to `auid` in the audit log) |
+| validate before install (`sshd -t`, `visudo -cf`, `chronyd -p`) | a typo in `sshd_config` or `sudoers` can lock everyone out of a remote server; a file that fails the check is never written |
+| lockout guard | turning passwords off before anyone has a key is the classic way to lose a server; the role refuses until it sees a key or you confirm |
+| users before SSH, SSH port opened before anything is closed | the run must never cut off the connection it is using |
+| `authorized_keys` replaced, not appended | a key removed from the list must stop working, otherwise old keys stay valid forever |
+| `cockpit` closed | RHEL opens it by default even when nothing listens; every open port is attack surface |
+| own NTP servers first, pool as fallback | correct time is needed for logs, Kerberos, TLS and database replication; internal servers often cannot reach the internet |
+| persistent journal with a size limit | the logs from before a crash are the ones you need; the limit keeps `/var` from filling up |
+| audit rules with keys | "who changed this file in `/etc`, who ran this `sudo` command" must have an answer after the fact |
+| automatic updates **off** | applying updates is a change; on database servers it belongs in a maintenance window. Turn it on for servers where security fixes matter more than control |
+| immutable audit rules **off** | `-e 2` needs a reboot for every rule change; turn it on when the rules are final |
 
 ## Development
 
